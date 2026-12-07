@@ -6,7 +6,7 @@ import uuid
 import asyncio
 
 TOKEN = "bot token"
-OBF_DIR = "/data/data/com.termux/files/home/77fuscator"
+OBF_DIR = "/data/data/com.termux/files/home/67Fuscator"
 LUA = "lua5.1"
 TIMEOUT = 120
 MAX_INPUT_BYTES = 2 * 1024 * 1024
@@ -31,7 +31,9 @@ async def obfuscate(
     mode_value = mode.value if mode else "obfuscate"
 
     if file.size > MAX_INPUT_BYTES:
-        await interaction.followup.send(f"❌ File too large. Max {MAX_INPUT_BYTES} bytes.")
+        await interaction.followup.send(
+            f"❌ File too large ({file.size} bytes). Max {MAX_INPUT_BYTES}."
+        )
         return
 
     job_id = uuid.uuid4().hex
@@ -46,7 +48,10 @@ async def obfuscate(
         def run_obf():
             return subprocess.run(
                 [LUA, "cli.lua", in_name, out_name, mode_value],
-                cwd=OBF_DIR, capture_output=True, text=True, timeout=TIMEOUT
+                cwd=OBF_DIR,
+                capture_output=True,
+                text=True,
+                timeout=TIMEOUT
             )
 
         result = await asyncio.to_thread(run_obf)
@@ -57,11 +62,16 @@ async def obfuscate(
             return
 
         if os.path.getsize(out_path) > 8 * 1024 * 1024:
-            await interaction.followup.send("⚠️ Output exceeds 8 MB (non-boosted Discord limit).")
+            await interaction.followup.send(
+                "⚠️ Output exceeds 8 MB (non-boosted Discord limit)."
+            )
             return
 
+        status = (result.stdout or "").strip().splitlines()
+        status_msg = status[-1] if status else f"{mode_value} succeeded"
+
         await interaction.followup.send(
-            content=f"✅ {mode_value.title()}d successfully",
+            content=f"✅ {status_msg}",
             file=discord.File(out_path, filename="output.lua")
         )
 
@@ -71,14 +81,16 @@ async def obfuscate(
         await interaction.followup.send(f"❌ Internal error: `{e}`")
     finally:
         for p in (in_path, out_path):
-            try: os.remove(p)
-            except FileNotFoundError: pass
+            try:
+                os.remove(p)
+            except FileNotFoundError:
+                pass
 
 
 @client.event
 async def on_ready():
     await tree.sync()
-    print(f"Logged in as {client.user}")
+    print(f"Logged in as {client.user} (id={client.user.id})")
 
 
 if __name__ == "__main__":
