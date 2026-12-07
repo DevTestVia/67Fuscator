@@ -229,7 +229,7 @@ function VMGen.Obfuscate(sourceCode)
         "elseif t==3 then pr.K[i]=(" .. v_u8 .. "()==1) else pr.K[i]=nil end end " ..
         "for i=1," .. v_u16 .. "() do pr.I[i]={" .. v_u8 .. "()," .. v_u16 .. "()," .. v_u16 .. "()," .. v_u8 .. "()} end " ..
         "for i=1," .. v_u16 .. "() do pr.P[i]=" .. v_readP .. "() end return pr end " ..
-        "local rootP=" .. v_readP .. "() local " .. v_stk .. "={} " ..
+        "local rootP=" .. v_readP .. "() print('DEBUG codes:', #rootP.I) local " .. v_stk .. "={} " ..
         "local " .. v_curP .. "," .. v_ip .. "," .. v_R .. "," .. v_U .. "=rootP,1,{},{} " ..
         "local function V(x) return (type(x)=='table' and x._isCell) and x.val or x end " ..
         executionDispatcher
