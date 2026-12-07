@@ -194,7 +194,7 @@ function VMGen.Obfuscate(sourceCode)
                 return "if " .. v_op .. "<=" .. list[mid].op .. " then " .. buildDispatchTree(left) .. " else " .. buildDispatchTree(right) .. " end"
             end
         end
-        executionDispatcher = "while true do local " .. v_ins .. "=" .. v_curP .. ".I[" .. v_ip .. "];if not " .. v_ins .. " then break end;" .. v_ip .. "=" .. v_ip .. "+1;local " .. v_op .. "=" .. v_ins .. "[1];" .. buildDispatchTree(handlers) .. " end"
+        executionDispatcher = "while true do local " .. v_ins .. "=" .. v_curP .. ".I[" .. v_ip .. "];if not " .. v_ins .. " then break end;" .. v_ip .. "=" .. v_ip .. "+1;local " .. v_op .. "=" .. v_ins .. "[1];print('OP:', " .. v_op .. ", 'A:', " .. v_ins .. "[2], 'B:', " .. v_ins .. "[3], 'C:', " .. v_ins .. "[4]);" .. buildDispatchTree(handlers) .. " end"
     else
         Helpers.shuffleList(handlers)
         local bucket1, bucket2, bucket3 = {}, {}, {}
