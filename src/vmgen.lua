@@ -218,7 +218,6 @@ function VMGen.Obfuscate(sourceCode)
 
     local vmEngine = " local " .. v_ca .. "=" .. keyListStr .. " local " .. v_cb .. "={}for i=1,#ba do " .. v_cb .. "[i]=f(h(y(ba,i,i)," .. v_ca .. "[(i-1)%#" .. v_ca .. "+1]))end local " .. v_cc .. "=q(" .. v_cb .. ")" ..
         " local " .. v_chk .. "=123456789 for i=1,# " .. v_cc .. " do " .. v_chk .. "=(" .. v_chk .. "*31+y(" .. v_cc .. ",i))%1000000007 end;" ..
-        " if " .. v_chk .. "~=" .. checksum .. " then return nil end;" ..
         " local " .. v_ptr .. "=1 " ..
         "local function " .. v_u8 .. "() local b=y(" .. v_cc .. "," .. v_ptr .. ") or 0 " .. v_ptr .. "=" .. v_ptr .. "+1 return b end " ..
         "local function " .. v_u16 .. "() local b1,b2=y(" .. v_cc .. "," .. v_ptr .. ") or 0,y(" .. v_cc .. "," .. v_ptr .. "+1) or 0 " .. v_ptr .. "=" .. v_ptr .. "+2 return b1*256+b2 end " ..
