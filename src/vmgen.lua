@@ -151,9 +151,10 @@ function VMGen.Obfuscate(sourceCode)
         { op = ISA_TABLE.OP_JUMP,              code = "" .. v_ip .. "=" .. v_ins .. "[2];" },
         { op = ISA_TABLE.OP_JUMPIFNOT,         code = "if not V(" .. v_R .. "[" .. v_ins .. "[2]]) then " .. v_ip .. "=" .. v_ins .. "[3] end;" },
         {
-            op = ISA_TABLE.OP_CLOSURE,
-            code = "local proto=" .. v_curP .. ".P[" .. v_ins .. "[3]];local upv={};for i=1,#proto.U do local d=proto.U[i];if d[1]==1 then local rVal=" .. v_R .. "[d[2]];if type(rVal)~='table' or not rVal._isCell then local cell={val=rVal,_isCell=true};" .. v_R .. "[d[2]]=cell;upv[i]=cell else upv[i]=rVal end else upv[i]=" .. v_U .. "[d[2]] end end;" .. v_R .. "[" .. v_ins .. "[2]]={_vm=true,P=proto,U=upv};"
-        },
+{
+    op = ISA_TABLE.OP_CALL,
+    code = "print('CALL: fn=', type(V(" .. v_R .. "[" .. v_ins .. "[2]])), V(" .. v_R .. "[" .. v_ins .. "[2]]));local fn=V(" .. v_R .. "[" .. v_ins .. "[2]]);local na=" .. v_ins .. "[3];..."
+            }
         {
             op = ISA_TABLE.OP_CALL,
             code = "local fn=V(" .. v_R .. "[" .. v_ins .. "[2]]);local na=" .. v_ins .. "[3];local nr=" .. v_ins .. "[4];if type(fn)=='table' and fn._vm then " ..
