@@ -151,13 +151,13 @@ function VMGen.Obfuscate(sourceCode)
         { op = ISA_TABLE.OP_JUMP,              code = "" .. v_ip .. "=" .. v_ins .. "[2];" },
         { op = ISA_TABLE.OP_JUMPIFNOT,         code = "if not V(" .. v_R .. "[" .. v_ins .. "[2]]) then " .. v_ip .. "=" .. v_ins .. "[3] end;" },
         {
-{
-    op = ISA_TABLE.OP_CALL,
-    code = "print('CALL: fn=', type(V(" .. v_R .. "[" .. v_ins .. "[2]])), V(" .. v_R .. "[" .. v_ins .. "[2]]));local fn=V(" .. v_R .. "[" .. v_ins .. "[2]]);local na=" .. v_ins .. "[3];..."
-            }
+            op = ISA_TABLE.OP_CLOSURE,
+            code = "local proto=" .. v_curP .. ".P[" .. v_ins .. "[3]];local upv={};for i=1,#proto.U do local d=proto.U[i];if d[1]==1 then local rVal=" .. v_R .. "[d[2]];if type(rVal)~='table' or not rVal._isCell then local cell={val=rVal,_isCell=true};" .. v_R .. "[d[2]]=cell;upv[i]=cell else upv[i]=rVal end else upv[i]=" .. v_U .. "[d[2]] end end;" .. v_R .. "[" .. v_ins .. "[2]]={_vm=true,P=proto,U=upv};"
+        },
         {
             op = ISA_TABLE.OP_CALL,
-            code = "local fn=V(" .. v_R .. "[" .. v_ins .. "[2]]);local na=" .. v_ins .. "[3];local nr=" .. v_ins .. "[4];if type(fn)=='table' and fn._vm then " ..
+            -- DEBUG: print('CALL: fn=', type(V(R[ins[2]])), V(R[ins[2]]));
+            code = "print('DEBUG CALL: fn=', type(V(" .. v_R .. "[" .. v_ins .. "[2]])), V(" .. v_R .. "[" .. v_ins .. "[2]]));local fn=V(" .. v_R .. "[" .. v_ins .. "[2]]);local na=" .. v_ins .. "[3];local nr=" .. v_ins .. "[4];if type(fn)=='table' and fn._vm then " ..
                    v_stk .. "[#" .. v_stk .. "+1]={P=" .. v_curP .. ",ip=" .. v_ip .. ",R=" .. v_R .. ",U=" .. v_U .. ",d=" .. v_ins .. "[2],r=nr};local nR={};for i=1,na do nR[i-1]=V(" .. v_R .. "[" .. v_ins .. "[2]+i]) end;" ..
                    v_curP .. "=fn.P;" .. v_ip .. "=1;" .. v_R .. "=nR;" .. v_U .. "=fn.U;else local args={};for i=1,na do args[i]=V(" .. v_R .. "[" .. v_ins .. "[2]+i]) end;local rets={fn(z(args,1,na))};for i=1,nr do " .. v_R .. "[" .. v_ins .. "[2]+i-1]=rets[i] end end;"
         },
@@ -195,7 +195,7 @@ function VMGen.Obfuscate(sourceCode)
                 return "if " .. v_op .. "<=" .. list[mid].op .. " then " .. buildDispatchTree(left) .. " else " .. buildDispatchTree(right) .. " end"
             end
         end
-        executionDispatcher = "while true do local " .. v_ins .. "=" .. v_curP .. ".I[" .. v_ip .. "];if not " .. v_ins .. " then break end;" .. v_ip .. "=" .. v_ip .. "+1;local " .. v_op .. "=" .. v_ins .. "[1];print('OP:', " .. v_op .. ", 'A:', " .. v_ins .. "[2], 'B:', " .. v_ins .. "[3], 'C:', " .. v_ins .. "[4]);" .. buildDispatchTree(handlers) .. " end"
+        executionDispatcher = "while true do local " .. v_ins .. "=" .. v_curP .. ".I[" .. v_ip .. "];if not " .. v_ins .. " then break end;" .. v_ip .. "=" .. v_ip .. "+1;local " .. v_op .. "=" .. v_ins .. "[1];" .. buildDispatchTree(handlers) .. " end"
     else
         Helpers.shuffleList(handlers)
         local bucket1, bucket2, bucket3 = {}, {}, {}
