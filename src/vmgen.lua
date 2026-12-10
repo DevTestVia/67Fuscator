@@ -312,7 +312,8 @@ function VMGen.Obfuscate(sourceCode)
     local signature = "do return(function(a)local b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z,ba "
     local rawOut = signature .. main_cff .. " end)('" .. payload .. "');end"
 
-    return Minifier.Minify(rawOut), #tokens - 1, #rootProto.code
+    local header = "--[[\n67Fuscator:tm: obfuscation; Version 1.0.0\n]]\n"
+    return header .. Minifier.Minify(rawOut), #tokens - 1, #rootProto.code
 end
 
 return VMGen
