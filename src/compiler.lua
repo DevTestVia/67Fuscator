@@ -14,7 +14,9 @@ function BytecodeCompiler.Compile(program, ISA)
             scopes = {},
             numParams = 0,
             top = 0,
-            maxReg = 0
+            maxReg = 0,
+            breakTargets = {},
+            continueTargets = {},
         }
     end
 
@@ -193,10 +195,26 @@ function BytecodeCompiler.Compile(program, ISA)
         ctx.top = savedTop
     end
 
+    local function patchJumps(ctx, jumps, target)
+        for _, jmp in ipairs(jumps) do
+            ctx.code[jmp].a = target
+        end
+    end
+
     compileStatement = function(ctx, stmt)
         local k = stmt.kind
         if k == "block" then
             compileBlock(ctx, stmt.body, true)
+        elseif k == "break" then
+            local jmp = emit(ctx, ISA.OP_JUMP, 0)
+            if #ctx.breakTargets > 0 then
+                table.insert(ctx.breakTargets[#ctx.breakTargets], jmp)
+            end
+        elseif k == "continue" then
+            local jmp = emit(ctx, ISA.OP_JUMP, 0)
+            if #ctx.continueTargets > 0 then
+                table.insert(ctx.continueTargets[#ctx.continueTargets], jmp)
+            end
         elseif k == "local" then
             local vals = {}
             for i = 1, #stmt.names do
@@ -270,16 +288,30 @@ function BytecodeCompiler.Compile(program, ISA)
             compileExpression(ctx, stmt.condition, condR)
             local exitJmp = emit(ctx, ISA.OP_JUMPIFNOT, condR, 0)
             ctx.top = savedTop
+            table.insert(ctx.breakTargets, {})
+            table.insert(ctx.continueTargets, {})
             compileBlock(ctx, stmt.body, true)
+            local breaks = table.remove(ctx.breakTargets)
+            local continues = table.remove(ctx.continueTargets)
+            patchJumps(ctx, continues, top)
             emit(ctx, ISA.OP_JUMP, top)
-            ctx.code[exitJmp].b = #ctx.code + 1
+            local afterLoop = #ctx.code + 1
+            ctx.code[exitJmp].b = afterLoop
+            patchJumps(ctx, breaks, afterLoop)
         elseif k == "repeat" then
             local top = #ctx.code + 1
             enterScope(ctx)
+            table.insert(ctx.breakTargets, {})
+            table.insert(ctx.continueTargets, {})
             for _, s in ipairs(stmt.body) do compileStatement(ctx, s) end
+            local continues = table.remove(ctx.continueTargets)
+            local breaks = table.remove(ctx.breakTargets)
             local condR = alloc(ctx)
             compileExpression(ctx, stmt.condition, condR)
             emit(ctx, ISA.OP_JUMPIFNOT, condR, top)
+            local afterLoop = #ctx.code + 1
+            patchJumps(ctx, continues, top)
+            patchJumps(ctx, breaks, afterLoop)
             leaveScope(ctx)
         elseif k == "numericfor" then
             local savedTop = ctx.top
@@ -294,10 +326,18 @@ function BytecodeCompiler.Compile(program, ISA)
             local cmp = alloc(ctx)
             emit(ctx, ISA.OP_LE, cmp, base + 3, base + 1)
             local exitJmp = emit(ctx, ISA.OP_JUMPIFNOT, cmp, 0)
+            table.insert(ctx.breakTargets, {})
+            table.insert(ctx.continueTargets, {})
             compileBlock(ctx, stmt.body, true)
+            local breaks = table.remove(ctx.breakTargets)
+            local continues = table.remove(ctx.continueTargets)
+            local continueTarget = #ctx.code + 1
+            patchJumps(ctx, continues, continueTarget)
             emit(ctx, ISA.OP_ADD, base + 3, base + 3, base + 2)
             emit(ctx, ISA.OP_JUMP, top)
-            ctx.code[exitJmp].b = #ctx.code + 1
+            local afterLoop = #ctx.code + 1
+            ctx.code[exitJmp].b = afterLoop
+            patchJumps(ctx, breaks, afterLoop)
             leaveScope(ctx)
             ctx.top = savedTop
         elseif k == "genericfor" then
@@ -337,9 +377,16 @@ function BytecodeCompiler.Compile(program, ISA)
             for i, r in ipairs(regs) do
                 emit(ctx, ISA.OP_MOVE, r, callBase + i - 1)
             end
+            table.insert(ctx.breakTargets, {})
+            table.insert(ctx.continueTargets, {})
             compileBlock(ctx, stmt.body, true)
+            local breaks = table.remove(ctx.breakTargets)
+            local continues = table.remove(ctx.continueTargets)
+            patchJumps(ctx, continues, loopTop)
             emit(ctx, ISA.OP_JUMP, loopTop)
-            ctx.code[exitJmp].b = #ctx.code + 1
+            local afterLoop = #ctx.code + 1
+            ctx.code[exitJmp].b = afterLoop
+            patchJumps(ctx, breaks, afterLoop)
             leaveScope(ctx)
             ctx.top = savedTop
         end
