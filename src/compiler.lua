@@ -303,14 +303,22 @@ function BytecodeCompiler.Compile(program, ISA)
         elseif k == "genericfor" then
             local savedTop = ctx.top
             local base = alloc(ctx, 3)
-            local iterCallBase = alloc(ctx, 1 + #stmt.iterators)
-            for i, it in ipairs(stmt.iterators) do
-                compileExpression(ctx, it, iterCallBase + i - 1)
+            local it = stmt.iterators[1]
+            if it.kind == "call" then
+                local callBase = alloc(ctx, 1 + #it.arguments)
+                compileExpression(ctx, it.callee, callBase)
+                for idx, arg in ipairs(it.arguments) do
+                    compileExpression(ctx, arg, callBase + idx)
+                end
+                emit(ctx, ISA.OP_CALL, callBase, #it.arguments, 3)
+                emit(ctx, ISA.OP_MOVE, base, callBase)
+                emit(ctx, ISA.OP_MOVE, base + 1, callBase + 1)
+                emit(ctx, ISA.OP_MOVE, base + 2, callBase + 2)
+            else
+                compileExpression(ctx, it, base)
+                emit(ctx, ISA.OP_LOADNIL, base + 1)
+                emit(ctx, ISA.OP_LOADNIL, base + 2)
             end
-            emit(ctx, ISA.OP_CALL, iterCallBase, #stmt.iterators, 3)
-            emit(ctx, ISA.OP_MOVE, base, iterCallBase)
-            emit(ctx, ISA.OP_MOVE, base + 1, iterCallBase + 1)
-            emit(ctx, ISA.OP_MOVE, base + 2, iterCallBase + 2)
             enterScope(ctx)
             local regs = {}
             for _, name in ipairs(stmt.names) do
