@@ -310,7 +310,7 @@ function VMGen.Obfuscate(sourceCode)
 
     local main_cff = "local " .. v_ca .. "," .. v_cb .. "," .. v_cc .. "," .. v_u8 .. "," .. v_u16 .. "," .. v_readP .. "," .. v_unbox .. "," .. v_setreg .. " " .. generateCFF(main_blocks, v_state)
     local signature = "do return(function(a)local b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z,ba "
-    local rawOut = signature .. main_cff .. " end)('" .. payload .. "');end"
+    local rawOut = signature .. main_cff .. " end)('" .. payload .. "');end;"
 
     local header = "--[[\n67Fuscator:tm: obfuscation; Version 1.0.0\n]]\n"
     return header .. Minifier.Minify(rawOut), #tokens - 1, #rootProto.code
