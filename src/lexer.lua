@@ -6,7 +6,7 @@ local KEYWORDS = {
     ["false"] = true, ["for"] = true, ["function"] = true, ["if"] = true,
     ["in"] = true, ["local"] = true, ["nil"] = true, ["not"] = true,
     ["or"] = true, ["repeat"] = true, ["return"] = true, ["then"] = true,
-    ["true"] = true, ["type"] = true, ["until"] = true, ["while"] = true
+    ["true"] = true, ["until"] = true, ["while"] = true
 }
 
 local ESCAPES = {
