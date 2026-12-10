@@ -226,17 +226,28 @@ function Parser.Parse(tokens)
             return { kind = "repeat", body = b, condition = parseExpression(0) }
         elseif raw == "for" then
             consume()
-            local name = identifier()
-            consume("=")
-            local startVal = parseExpression(0)
-            consume(",")
-            local endVal = parseExpression(0)
-            local stepVal
-            if accept(",") then stepVal = parseExpression(0) end
-            consume("do")
-            local b = parseBlock({ ["end"] = true })
-            consume("end")
-            return { kind = "numericfor", name = name, initial = startVal, limit = endVal, step = stepVal, body = b }
+            local firstName = identifier()
+            if peek().raw == "=" then
+                consume("=")
+                local startVal = parseExpression(0)
+                consume(",")
+                local endVal = parseExpression(0)
+                local stepVal
+                if accept(",") then stepVal = parseExpression(0) end
+                consume("do")
+                local b = parseBlock({ ["end"] = true })
+                consume("end")
+                return { kind = "numericfor", name = firstName, initial = startVal, limit = endVal, step = stepVal, body = b }
+            else
+                local names = { firstName }
+                while accept(",") do names[#names + 1] = identifier() end
+                consume("in")
+                local iterators = expressionList()
+                consume("do")
+                local b = parseBlock({ ["end"] = true })
+                consume("end")
+                return { kind = "genericfor", names = names, iterators = iterators, body = b }
+            end
         elseif raw == "return" then
             consume()
             local values = {}
