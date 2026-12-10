@@ -127,6 +127,64 @@ local KEYWORDS = {
     ["true"] = true, ["type"] = true, ["until"] = true, ["while"] = true
 }
 
+-- ==============================================================================
+-- ANTI-TAMPER SOURCE
+-- Injected into the player's script before compilation, so it becomes part
+-- of the bytecode payload. Silent on pass, fake errors on fail.
+-- ==============================================================================
+local ANTI_TAMPER_SOURCE = [[
+local function __at_check()
+    local ok = true
+    local function probe(fn)
+        local success, result = pcall(fn)
+        if not success or result == false then ok = false end
+    end
+
+    probe(function()
+        if type(_G) ~= "table" then return false end
+        if type(string) ~= "table" then return false end
+        if type(table) ~= "table" then return false end
+        if type(pcall) ~= "function" then return false end
+        return true
+    end)
+
+    probe(function()
+        if not getfenv or not setfenv then return true end
+        local env = {val = 42}
+        local fn = function() return val end
+        setfenv(fn, env)
+        if fn() ~= 42 then return false end
+        env.val = 100
+        if fn() ~= 100 then return false end
+        return true
+    end)
+
+    probe(function()
+        if not iscclosure then return true end
+        if type(print) == "function" and not iscclosure(print) then return false end
+        return true
+    end)
+
+    if not ok then
+        local _fake = math.random(1, 4)
+        if _fake == 1 then
+            local _x = nil
+            return _x.field
+        elseif _fake == 2 then
+            local _x = nil
+            return _x()
+        elseif _fake == 3 then
+            local _x = {}
+            return _x + 1
+        else
+            local _x = "str"
+            return _x()
+        end
+    end
+end
+__at_check()
+]]
+
 function VMGen.Obfuscate(sourceCode)
     if #sourceCode == 0 then return "", 0, 0 end
 
@@ -153,7 +211,10 @@ function VMGen.Obfuscate(sourceCode)
         OP_HALT      = newOp()
     }
 
-    local tokens = Lexer.Tokenize(sourceCode)
+    -- Inject anti-tamper before the player's script
+    local fullSource = ANTI_TAMPER_SOURCE .. "\n" .. sourceCode
+
+    local tokens = Lexer.Tokenize(fullSource)
     local ast = Parser.Parse(tokens)
     ast = AstOptimizer.OptimizeBlock(ast)
 
