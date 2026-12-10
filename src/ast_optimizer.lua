@@ -142,6 +142,10 @@ function AstOptimizer.OptimizeBlock(body)
             if stmt.step then stmt.step = AstOptimizer.OptimizeExpr(stmt.step) end
             stmt.body = AstOptimizer.OptimizeBlock(stmt.body)
             out[#out + 1] = stmt
+        elseif k == "genericfor" then
+            for i, v in ipairs(stmt.iterators) do stmt.iterators[i] = AstOptimizer.OptimizeExpr(v) end
+            stmt.body = AstOptimizer.OptimizeBlock(stmt.body)
+            out[#out + 1] = stmt
         elseif k == "if" then
             local preserved = {}
             local resolved = false
