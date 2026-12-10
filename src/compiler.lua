@@ -1,1 +1,318 @@
+local BytecodeCompiler = {}
 
+function BytecodeCompiler.Compile(program, ISA)
+    local function newContext(parent)
+        return {
+            parent = parent,
+            code = {},
+            constants = {},
+            constantMap = {},
+            protos = {},
+            upvalues = {},
+            upvalueMap = {},
+            locals = {},
+            scopes = {},
+            numParams = 0,
+            top = 0,
+            maxReg = 0
+        }
+    end
+
+    local function ensure(ctx, count)
+        if count > ctx.top then
+            ctx.top = count
+            ctx.maxReg = math.max(ctx.maxReg, ctx.top)
+        end
+    end
+
+    local function alloc(ctx, n)
+        n = n or 1
+        local s = ctx.top
+        ensure(ctx, s + n)
+        return s
+    end
+
+    local function constant(ctx, val)
+        local key = type(val) .. ":" .. tostring(val)
+        if ctx.constantMap[key] then return ctx.constantMap[key] end
+        ctx.constants[#ctx.constants + 1] = val
+        local idx = #ctx.constants
+        ctx.constantMap[key] = idx
+        return idx
+    end
+
+    local function emit(ctx, op, a, b, c)
+        ctx.code[#ctx.code + 1] = { op = op, a = a or 0, b = b or 0, c = c or 0 }
+        return #ctx.code
+    end
+
+    local function enterScope(ctx)
+        ctx.scopes[#ctx.scopes + 1] = { base = ctx.top, localCount = #ctx.locals }
+        return #ctx.scopes
+    end
+
+    local function leaveScope(ctx)
+        local scope = ctx.scopes[#ctx.scopes]
+        for i = #ctx.locals, scope.localCount + 1, -1 do
+            emit(ctx, ISA.OP_CLOSE, ctx.locals[i].reg)
+            ctx.locals[i] = nil
+        end
+        ctx.top = scope.base
+        ctx.scopes[#ctx.scopes] = nil
+    end
+
+    local function resolve(ctx, name)
+        for i = #ctx.locals, 1, -1 do
+            if ctx.locals[i].name == name then return { scope = "local", reg = ctx.locals[i].reg } end
+        end
+        if ctx.parent then
+            local p = resolve(ctx.parent, name)
+            if p.scope ~= "global" then
+                local isLocal = (p.scope == "local")
+                local pIdx = isLocal and p.reg or p.index
+                local key = (isLocal and "L" or "U") .. pIdx
+                local idx = ctx.upvalueMap[key]
+                if not idx then
+                    idx = #ctx.upvalues + 1
+                    ctx.upvalueMap[key] = idx
+                    ctx.upvalues[idx] = { isLocal = isLocal, index = pIdx }
+                end
+                return { scope = "upvalue", index = idx }
+            end
+        end
+        return { scope = "global", name = name }
+    end
+
+    local compileExpression, compileBlock, compileStatement
+
+    compileExpression = function(ctx, expr, dst)
+        local savedTop = ctx.top
+        ensure(ctx, dst + 1)
+        local k = expr.kind
+        if k == "group" then
+            compileExpression(ctx, expr.expression, dst)
+        elseif k == "number" or k == "string" then
+            emit(ctx, ISA.OP_LOADK, dst, constant(ctx, expr.value))
+        elseif k == "boolean" then
+            emit(ctx, ISA.OP_LOADBOOL, dst, expr.value and 1 or 0)
+        elseif k == "nil" then
+            emit(ctx, ISA.OP_LOADNIL, dst)
+        elseif k == "variable" then
+            local v = resolve(ctx, expr.name)
+            if v.scope == "local" then emit(ctx, ISA.OP_MOVE, dst, v.reg)
+            elseif v.scope == "upvalue" then emit(ctx, ISA.OP_GETUPVAL, dst, v.index)
+            else emit(ctx, ISA.OP_GETGLOBAL, dst, constant(ctx, v.name)) end
+        elseif k == "index" then
+            local obj = alloc(ctx)
+            compileExpression(ctx, expr.object, obj)
+            local key = alloc(ctx)
+            compileExpression(ctx, expr.key, key)
+            emit(ctx, ISA.OP_GETTABLE, dst, obj, key)
+        elseif k == "unary" then
+            local r = alloc(ctx)
+            compileExpression(ctx, expr.expression, r)
+            local op = (expr.operator == "not" and ISA.OP_NOT) or (expr.operator == "-" and ISA.OP_UNM) or ISA.OP_LEN
+            emit(ctx, op, dst, r)
+        elseif k == "binary" then
+            if expr.operator == "and" or expr.operator == "or" then
+                compileExpression(ctx, expr.left, dst)
+                local jmp = emit(ctx, expr.operator == "and" and ISA.OP_JUMPIFNOT or ISA.OP_JUMPIF, dst, 0)
+                compileExpression(ctx, expr.right, dst)
+                ctx.code[jmp].b = #ctx.code + 1
+            else
+                local l = alloc(ctx)
+                compileExpression(ctx, expr.left, l)
+                local r = alloc(ctx)
+                compileExpression(ctx, expr.right, r)
+                local opMap = {
+                    ["+"] = ISA.OP_ADD, ["-"] = ISA.OP_SUB, ["*"] = ISA.OP_MUL, ["/"] = ISA.OP_DIV,
+                    ["//"] = ISA.OP_IDIV, ["%"] = ISA.OP_MOD, ["^"] = ISA.OP_POW, [".."] = ISA.OP_CONCAT,
+                    ["=="] = ISA.OP_EQ, ["<"] = ISA.OP_LT, ["<="] = ISA.OP_LE
+                }
+                if opMap[expr.operator] then
+                    emit(ctx, opMap[expr.operator], dst, l, r)
+                elseif expr.operator == ">" then
+                    emit(ctx, ISA.OP_LT, dst, r, l)
+                elseif expr.operator == ">=" then
+                    emit(ctx, ISA.OP_LE, dst, r, l)
+                elseif expr.operator == "~=" then
+                    emit(ctx, ISA.OP_EQ, dst, l, r)
+                    emit(ctx, ISA.OP_NOT, dst, dst)
+                end
+            end
+        elseif k == "table" then
+            emit(ctx, ISA.OP_NEWTABLE, dst)
+            local arrayIndex = 1
+            for _, field in ipairs(expr.fields) do
+                if field.kind == "keyed" then
+                    local kr = alloc(ctx)
+                    compileExpression(ctx, field.key, kr)
+                    local vr = alloc(ctx)
+                    compileExpression(ctx, field.value, vr)
+                    emit(ctx, ISA.OP_SETTABLE, dst, kr, vr)
+                else
+                    local kr = alloc(ctx)
+                    emit(ctx, ISA.OP_LOADK, kr, constant(ctx, arrayIndex))
+                    local vr = alloc(ctx)
+                    compileExpression(ctx, field.value, vr)
+                    emit(ctx, ISA.OP_SETTABLE, dst, kr, vr)
+                    arrayIndex = arrayIndex + 1
+                end
+            end
+        elseif k == "function" then
+            local child = newContext(ctx)
+            child.numParams = #expr.parameters
+            for _, p in ipairs(expr.parameters) do
+                local r = alloc(child)
+                child.locals[#child.locals + 1] = { name = p, reg = r }
+            end
+            compileBlock(child, expr.body, true)
+            emit(child, ISA.OP_RETURN, 0, 0)
+            ctx.protos[#ctx.protos + 1] = child
+            emit(ctx, ISA.OP_CLOSURE, dst, #ctx.protos)
+        elseif k == "call" or k == "methodcall" then
+            local isMethod = (k == "methodcall")
+            local extra = isMethod and 1 or 0
+            local callBase = alloc(ctx, 1 + extra + #expr.arguments)
+            if isMethod then
+                compileExpression(ctx, expr.object, callBase + 1)
+                local kr = alloc(ctx)
+                emit(ctx, ISA.OP_LOADK, kr, constant(ctx, expr.method))
+                emit(ctx, ISA.OP_GETTABLE, callBase, callBase + 1, kr)
+            else
+                compileExpression(ctx, expr.callee, callBase)
+            end
+            for idx, arg in ipairs(expr.arguments) do
+                compileExpression(ctx, arg, callBase + extra + idx)
+            end
+            emit(ctx, ISA.OP_CALL, callBase, extra + #expr.arguments, 1)
+            if callBase ~= dst then
+                emit(ctx, ISA.OP_MOVE, dst, callBase)
+            end
+        end
+        ctx.top = savedTop
+    end
+
+    compileStatement = function(ctx, stmt)
+        local k = stmt.kind
+        if k == "block" then
+            compileBlock(ctx, stmt.body, true)
+        elseif k == "local" then
+            local vals = {}
+            for i = 1, #stmt.names do
+                vals[i] = alloc(ctx)
+                if stmt.values[i] then
+                    compileExpression(ctx, stmt.values[i], vals[i])
+                else
+                    emit(ctx, ISA.OP_LOADNIL, vals[i])
+                end
+            end
+            for i, name in ipairs(stmt.names) do
+                ctx.locals[#ctx.locals + 1] = { name = name, reg = vals[i] }
+            end
+        elseif k == "localfunction" then
+            local r = alloc(ctx)
+            ctx.locals[#ctx.locals + 1] = { name = stmt.name, reg = r }
+            compileExpression(ctx, stmt.value, r)
+        elseif k == "assign" then
+            local savedTop = ctx.top
+            local vals = {}
+            for i, v in ipairs(stmt.values) do
+                vals[i] = alloc(ctx)
+                compileExpression(ctx, v, vals[i])
+            end
+            for i, t in ipairs(stmt.targets) do
+                local valReg = vals[i] or alloc(ctx)
+                if not vals[i] then emit(ctx, ISA.OP_LOADNIL, valReg) end
+                if t.kind == "variable" then
+                    local v = resolve(ctx, t.name)
+                    if v.scope == "local" then emit(ctx, ISA.OP_MOVE, v.reg, valReg)
+                    elseif v.scope == "upvalue" then emit(ctx, ISA.OP_SETUPVAL, v.index, valReg)
+                    else emit(ctx, ISA.OP_SETGLOBAL, valReg, constant(ctx, v.name)) end
+                elseif t.kind == "index" then
+                    local obj = alloc(ctx)
+                    compileExpression(ctx, t.object, obj)
+                    local key = alloc(ctx)
+                    compileExpression(ctx, t.key, key)
+                    emit(ctx, ISA.OP_SETTABLE, obj, key, valReg)
+                end
+            end
+            ctx.top = savedTop
+        elseif k == "callstatement" then
+            local savedTop = ctx.top
+            local r = alloc(ctx)
+            compileExpression(ctx, stmt.expression, r)
+            ctx.top = savedTop
+        elseif k == "return" then
+            local savedTop = ctx.top
+            local base = alloc(ctx, math.max(1, #stmt.values))
+            for i, v in ipairs(stmt.values) do compileExpression(ctx, v, base + i - 1) end
+            emit(ctx, ISA.OP_RETURN, base, #stmt.values)
+            ctx.top = savedTop
+        elseif k == "if" then
+            local exits = {}
+            for _, clause in ipairs(stmt.clauses) do
+                local savedTop = ctx.top
+                local condR = alloc(ctx)
+                compileExpression(ctx, clause.condition, condR)
+                local jmp = emit(ctx, ISA.OP_JUMPIFNOT, condR, 0)
+                ctx.top = savedTop
+                compileBlock(ctx, clause.body, true)
+                exits[#exits + 1] = emit(ctx, ISA.OP_JUMP, 0)
+                ctx.code[jmp].b = #ctx.code + 1
+            end
+            if stmt.elseBody then compileBlock(ctx, stmt.elseBody, true) end
+            for _, ex in ipairs(exits) do ctx.code[ex].a = #ctx.code + 1 end
+        elseif k == "while" then
+            local top = #ctx.code + 1
+            local savedTop = ctx.top
+            local condR = alloc(ctx)
+            compileExpression(ctx, stmt.condition, condR)
+            local exitJmp = emit(ctx, ISA.OP_JUMPIFNOT, condR, 0)
+            ctx.top = savedTop
+            compileBlock(ctx, stmt.body, true)
+            emit(ctx, ISA.OP_JUMP, top)
+            ctx.code[exitJmp].b = #ctx.code + 1
+        elseif k == "repeat" then
+            local top = #ctx.code + 1
+            enterScope(ctx)
+            for _, s in ipairs(stmt.body) do compileStatement(ctx, s) end
+            local condR = alloc(ctx)
+            compileExpression(ctx, stmt.condition, condR)
+            emit(ctx, ISA.OP_JUMPIFNOT, condR, top)
+            leaveScope(ctx)
+        elseif k == "numericfor" then
+            local savedTop = ctx.top
+            local base = alloc(ctx, 4)
+            compileExpression(ctx, stmt.initial, base)
+            compileExpression(ctx, stmt.limit, base + 1)
+            if stmt.step then compileExpression(ctx, stmt.step, base + 2) else emit(ctx, ISA.OP_LOADK, base + 2, constant(ctx, 1)) end
+            enterScope(ctx)
+            ctx.locals[#ctx.locals + 1] = { name = stmt.name, reg = base + 3 }
+            emit(ctx, ISA.OP_MOVE, base + 3, base)
+            local top = #ctx.code + 1
+            local cmp = alloc(ctx)
+            emit(ctx, ISA.OP_LE, cmp, base + 3, base + 1)
+            local exitJmp = emit(ctx, ISA.OP_JUMPIFNOT, cmp, 0)
+            compileBlock(ctx, stmt.body, true)
+            emit(ctx, ISA.OP_ADD, base + 3, base + 3, base + 2)
+            emit(ctx, ISA.OP_JUMP, top)
+            ctx.code[exitJmp].b = #ctx.code + 1
+            leaveScope(ctx)
+            ctx.top = savedTop
+        end
+    end
+
+    compileBlock = function(ctx, body, scoped)
+        if scoped then enterScope(ctx) end
+        for _, s in ipairs(body) do compileStatement(ctx, s) end
+        if scoped then leaveScope(ctx) end
+    end
+
+    local root = newContext(nil)
+    compileBlock(root, program, true)
+    emit(root, ISA.OP_HALT)
+    return root
+end
+
+return BytecodeCompiler
