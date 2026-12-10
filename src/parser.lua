@@ -174,6 +174,12 @@ function Parser.Parse(tokens)
             local b = parseBlock({ ["end"] = true })
             consume("end")
             return { kind = "block", body = b }
+        elseif raw == "break" then
+            consume()
+            return { kind = "break" }
+        elseif raw == "continue" then
+            consume()
+            return { kind = "continue" }
         elseif raw == "local" then
             consume()
             if accept("function") then
