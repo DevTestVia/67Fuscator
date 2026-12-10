@@ -127,11 +127,7 @@ local KEYWORDS = {
     ["true"] = true, ["type"] = true, ["until"] = true, ["while"] = true
 }
 
--- ==============================================================================
--- ANTI-TAMPER SOURCE
--- Injected into the player's script before compilation, so it becomes part
--- of the bytecode payload. Silent on pass, fake errors on fail.
--- ==============================================================================
+-- anti tampering
 local ANTI_TAMPER_SOURCE = [[
 local function __at_check()
     local ok = true
