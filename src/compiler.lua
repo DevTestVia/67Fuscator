@@ -300,6 +300,39 @@ function BytecodeCompiler.Compile(program, ISA)
             ctx.code[exitJmp].b = #ctx.code + 1
             leaveScope(ctx)
             ctx.top = savedTop
+        elseif k == "genericfor" then
+            local savedTop = ctx.top
+            local base = alloc(ctx, 3)
+            for i = 1, 3 do
+                if stmt.iterators[i] then
+                    compileExpression(ctx, stmt.iterators[i], base + i - 1)
+                else
+                    emit(ctx, ISA.OP_LOADNIL, base + i - 1)
+                end
+            end
+            enterScope(ctx)
+            local regs = {}
+            for _, name in ipairs(stmt.names) do
+                local r = alloc(ctx)
+                regs[#regs + 1] = r
+                ctx.locals[#ctx.locals + 1] = { name = name, reg = r }
+            end
+            local loopTop = #ctx.code + 1
+            local callBase = alloc(ctx, 3 + #stmt.names)
+            emit(ctx, ISA.OP_MOVE, callBase, base)
+            emit(ctx, ISA.OP_MOVE, callBase + 1, base + 1)
+            emit(ctx, ISA.OP_MOVE, callBase + 2, base + 2)
+            emit(ctx, ISA.OP_CALL, callBase, 2, #stmt.names)
+            emit(ctx, ISA.OP_MOVE, base + 2, callBase)
+            local exitJmp = emit(ctx, ISA.OP_JUMPIFNOT, callBase, 0)
+            for i, r in ipairs(regs) do
+                emit(ctx, ISA.OP_MOVE, r, callBase + i - 1)
+            end
+            compileBlock(ctx, stmt.body, true)
+            emit(ctx, ISA.OP_JUMP, loopTop)
+            ctx.code[exitJmp].b = #ctx.code + 1
+            leaveScope(ctx)
+            ctx.top = savedTop
         end
     end
 
