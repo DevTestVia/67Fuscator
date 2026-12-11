@@ -8,19 +8,6 @@ local Minifier = require("minifier")
 
 local VMGen = {}
 
-local B36_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-
-local function toBase36(n)
-    if n == 0 then return "0" end
-    local s = ""
-    while n > 0 do
-        local rem = n % 36
-        s = B36_CHARS:sub(rem + 1, rem + 1) .. s
-        n = math.floor(n / 36)
-    end
-    return s
-end
-
 local function bit_xor(a, b)
     local p, c = 1, 0
     while a > 0 or b > 0 do
@@ -31,33 +18,12 @@ local function bit_xor(a, b)
     return c
 end
 
-local function lzwCompressUppercase(str)
-    if #str == 0 then return "" end
-    local dict = {}
-    for i = 0, 255 do dict[string.char(i)] = i end
-    local dictSize = 256
-    local w = ""
-    local codes = {}
-    for i = 1, #str do
-        local c = str:sub(i, i)
-        local wc = w .. c
-        if dict[wc] then
-            w = wc
-        else
-            table.insert(codes, dict[w])
-            dict[wc] = dictSize
-            dictSize = dictSize + 1
-            w = c
-        end
-    end
-    if w ~= "" then table.insert(codes, dict[w]) end
+local function toHex(str)
     local out = {}
-    for _, code in ipairs(codes) do
-        local b36 = toBase36(code)
-        local len36 = toBase36(#b36)
-        table.insert(out, len36 .. b36)
+    for i = 1, #str do
+        out[i] = string.format("%02X", string.byte(str, i))
     end
-    return table.concat(out):upper()
+    return table.concat(out)
 end
 
 local function generateCFF(blocks, stateVar)
@@ -124,10 +90,9 @@ local KEYWORDS = {
     ["false"] = true, ["for"] = true, ["function"] = true, ["if"] = true,
     ["in"] = true, ["local"] = true, ["nil"] = true, ["not"] = true,
     ["or"] = true, ["repeat"] = true, ["return"] = true, ["then"] = true,
-    ["true"] = true, ["type"] = true, ["until"] = true, ["while"] = true
+    ["true"] = true, ["until"] = true, ["while"] = true,
 }
 
--- anti tampering
 local ANTI_TAMPER_SOURCE = [[
 local function __at_check()
     local ok = true
@@ -207,7 +172,6 @@ function VMGen.Obfuscate(sourceCode)
         OP_HALT      = newOp()
     }
 
-    -- Inject anti-tamper before the player's script
     local fullSource = ANTI_TAMPER_SOURCE .. "\n" .. sourceCode
 
     local tokens = Lexer.Tokenize(fullSource)
@@ -226,8 +190,7 @@ function VMGen.Obfuscate(sourceCode)
         xored[i] = string.char(bit_xor(string.byte(rawBytecode, i), keys[(i - 1) % #keys + 1]))
     end
 
-    local payload = lzwCompressUppercase(table.concat(xored))
-    local keyListStr = "{" .. table.concat(keys, ",") .. "}"
+    local payload = toHex(table.concat(xored))
 
     local idCounter = 27
     local function nextShortIdent()
@@ -261,9 +224,9 @@ function VMGen.Obfuscate(sourceCode)
     local v_ca       = nextShortIdent()
     local v_cb       = nextShortIdent()
     local v_cc       = nextShortIdent()
-    local v_u8       = nextShortIdent()
-    local v_u16      = nextShortIdent()
-    local v_readP    = nextShortIdent()
+    local v_u8       = "gBits8"
+    local v_u16      = "gBits16"
+    local v_readP    = "Deserialize"
     local v_rp_st    = nextShortIdent()
     local v_pr       = nextShortIdent()
     local v_unbox    = nextShortIdent()
@@ -356,9 +319,9 @@ function VMGen.Obfuscate(sourceCode)
     local main_blocks = {
         "y,f,g,q,j,w,m,n,z,v,u,b,c,d=string.byte,string.char,string.sub,table.concat,math.ldexp,(getfenv and getfenv())or _ENV or _G,setmetatable,select,unpack or table.unpack,tonumber,next,type,tostring,math.floor",
         "h=function(a,j)local r,v " .. h_cff .. " return v end",
-        "r=function(" .. v_bc .. ")local " .. v_bd .. "," .. v_be .. "," .. v_bf .. "," .. v_bg .. "," .. v_bh .. "," .. v_bi .. "," .. v_bj .. " " .. r_cff .. " return q(" .. v_be .. ")end",
+        "r=function(" .. v_bc .. ")local " .. v_be .. "={}for i=1,#" .. v_bc .. ",2 do " .. v_be .. "[#" .. v_be .. "+1]=f(v(g(" .. v_bc .. ",i,i+1),16))end return " .. v_be .. " end",
         "ba=r(a)",
-        v_ca .. "=" .. keyListStr .. ";" .. v_cb .. "={}for i=1,#ba do " .. v_cb .. "[i]=f(h(y(ba,i,i)," .. v_ca .. "[(i-1)%#" .. v_ca .. "+1]))end;" .. v_cc .. "=q(" .. v_cb .. ");p=1;k={};l={}",
+        v_ca .. "=" .. v_cb .. ";p=1;k={};l={};" .. v_cc .. "=ba",
         v_u8 .. "=function()local " .. v_t1 .. "=y(" .. v_cc .. ",p)or 0;p=p+1 return " .. v_t1 .. " end;" .. v_u16 .. "=function()local " .. v_t1 .. "," .. v_t2 .. "=y(" .. v_cc .. ",p)or 0,y(" .. v_cc .. ",p+1)or 0;p=p+2 return " .. v_t1 .. "*256+" .. v_t2 .. " end",
         v_readP .. "=function()local " .. v_pr .. " " .. rp_cff .. " return " .. v_pr .. " end",
         "s=" .. v_readP .. "();o={};t=1;x={};e={};" .. v_unbox .. "=function(" .. v_t1 .. ")return(b(" .. v_t1 .. ")=='table'and " .. v_t1 .. "[1]==l)and " .. v_t1 .. "[2]or " .. v_t1 .. " end;" .. v_setreg .. "=function(" .. v_t1 .. "," .. v_t2 .. ")local " .. v_t3 .. "=x[" .. v_t1 .. "]if b(" .. v_t3 .. ")=='table'and " .. v_t3 .. "[1]==l then " .. v_t3 .. "[2]=" .. v_t2 .. " else x[" .. v_t1 .. "]=" .. v_t2 .. " end end",
