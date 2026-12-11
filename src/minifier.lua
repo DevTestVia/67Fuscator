@@ -1,8 +1,13 @@
 local Lexer = require("lexer")
+local Minifier = {}
 
-local MinifierEngine = {}
+local RESERVED = {
+    ["gBits8"] = true,
+    ["gBits16"] = true,
+    ["Deserialize"] = true,
+}
 
-function MinifierEngine.Minify(src)
+function Minifier.Minify(src)
     if #src == 0 then return "" end
     local tokens = Lexer.Tokenize(src)
     local out = {}
@@ -30,4 +35,4 @@ function MinifierEngine.Minify(src)
     return table.concat(out)
 end
 
-return MinifierEngine
+return Minifier
