@@ -192,6 +192,7 @@ function VMGen.Obfuscate(sourceCode)
     end
 
     local payload = toHex(table.concat(xored))
+    local keyListStr = "{" .. table.concat(keys, ",") .. "}"
 
     local idCounter = 27
     local function nextShortIdent()
@@ -322,7 +323,7 @@ function VMGen.Obfuscate(sourceCode)
         "h=function(a,j)local r,v " .. h_cff .. " return v end",
         "r=function(" .. v_bc .. ")local " .. v_be .. "={}for i=1,#" .. v_bc .. ",2 do " .. v_be .. "[#" .. v_be .. "+1]=f(v(g(" .. v_bc .. ",i,i+1),16))end return q(" .. v_be .. ") end",
         "ba=r(a)",
-        v_ca .. "=" .. v_cb .. ";p=1;k={};l={};" .. v_cc .. "=ba",
+        v_ca .. "=" .. keyListStr .. ";" .. v_cb .. "={}for i=1,#ba do " .. v_cb .. "[i]=f(h(y(ba,i,i)," .. v_ca .. "[(i-1)%#" .. v_ca .. "+1]))end;" .. v_cc .. "=q(" .. v_cb .. ");p=1;k={};l={}",
         v_u8 .. "=function()local " .. v_t1 .. "=y(" .. v_cc .. ",p)or 0;p=p+1 return " .. v_t1 .. " end;" .. v_u16 .. "=function()local " .. v_t1 .. "," .. v_t2 .. "=y(" .. v_cc .. ",p)or 0,y(" .. v_cc .. ",p+1)or 0;p=p+2 return " .. v_t1 .. "*256+" .. v_t2 .. " end",
         v_readP .. "=function()local " .. v_pr .. " " .. rp_cff .. " return " .. v_pr .. " end",
         "s=" .. v_readP .. "();o={};t=1;x={};e={};" .. v_unbox .. "=function(" .. v_t1 .. ")return(b(" .. v_t1 .. ")=='table'and " .. v_t1 .. "[1]==l)and " .. v_t1 .. "[2]or " .. v_t1 .. " end;" .. v_setreg .. "=function(" .. v_t1 .. "," .. v_t2 .. ")local " .. v_t3 .. "=x[" .. v_t1 .. "]if b(" .. v_t3 .. ")=='table'and " .. v_t3 .. "[1]==l then " .. v_t3 .. "[2]=" .. v_t2 .. " else x[" .. v_t1 .. "]=" .. v_t2 .. " end end",
