@@ -91,7 +91,6 @@ local KEYWORDS = {
     ["in"] = true, ["local"] = true, ["nil"] = true, ["not"] = true,
     ["or"] = true, ["repeat"] = true, ["return"] = true, ["then"] = true,
     ["true"] = true, ["until"] = true, ["while"] = true,
-    ["gBits8"] = true, ["gBits16"] = true, ["Deserialize"] = true,
 }
 
 local ANTI_TAMPER_SOURCE = [[
@@ -226,9 +225,9 @@ function VMGen.Obfuscate(sourceCode)
     local v_ca       = nextShortIdent()
     local v_cb       = nextShortIdent()
     local v_cc       = nextShortIdent()
-    local v_u8       = "gBits8"
-    local v_u16      = "gBits16"
-    local v_readP    = "Deserialize"
+    local v_u8       = nextShortIdent()
+    local v_u16      = nextShortIdent()
+    local v_readP    = nextShortIdent()
     local v_rp_st    = nextShortIdent()
     local v_pr       = nextShortIdent()
     local v_unbox    = nextShortIdent()
